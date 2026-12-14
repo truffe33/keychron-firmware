@@ -80,3 +80,6 @@
 #define BL_CYCLE_KEY KC_MPLY
 #define FN_Z_KEY UG_SATD
 #define FN_J_KEY UG_HUED
+
+/* Battery report model id (data[6] of KC_GET_BATTERY 0xA4): 4 = Q0 Max */
+#define KC_BATTERY_MODEL_ID 4

@@ -26,3 +26,26 @@ bool lpm_is_kb_idle(void) {
     return !backlight_indicator_is_active();
 }
 #endif
+
+#ifdef LK_WIRELESS_ENABLE
+#    include "keychron_raw_hid.h"
+
+#    ifndef BATTERY_PUSH_INTERVAL
+#        define BATTERY_PUSH_INTERVAL 2000
+#    endif
+
+static uint32_t battery_push_timer = 0;
+
+/* The 2.4 GHz receiver does not forward host -> keyboard raw HID requests,
+ * so push the KC_GET_BATTERY (0xA4) report to the host periodically while
+ * connected over 2.4 GHz. Bluetooth is skipped: the host reads the battery
+ * there via the BLE battery service. */
+void keychron_task_kb(void) {
+    if (timer_elapsed32(battery_push_timer) > BATTERY_PUSH_INTERVAL) {
+        battery_push_timer = timer_read32();
+        if (get_transport() == TRANSPORT_P2P4 && wireless_get_state() == WT_CONNECTED) {
+            kc_battery_push();
+        }
+    }
+}
+#endif
