@@ -8,12 +8,10 @@
       powershell -ExecutionPolicy Bypass -File .\kc_battery_check.ps1 -Seconds 60
 
   していること:
-    - VID 0x3434 (Keychron) の raw HID (usage page 0xFF60 / usage 0x61) をすべて開いて、
-      届いた 0xA4 の報告を表示します。
-    - 2.4GHz の受信機 (Keychron Link, PID 0xD030) には何も送りません（受け取るだけ）。
+    - 2.4GHz の受信機 (Keychron Link: VID 0x3434 / PID 0xD030) の raw HID
+      (usage page 0xFF60 / usage 0x61) を読み取り専用で開き、届いた 0xA4 の報告を表示します。
+    - どの機器にも何も送りません（受け取るだけ）。
       キーボードが約2秒ごとに自分から送ってくる報告が表示されれば成功です。
-    - ケーブルでつないだ K4 Max / Q0 Max には、5秒ごとに 0xA4 を送って返事を表示します。
-      （ほかの Keychron 機器には送りません）
 
   報告の形 (raw HID 32バイトの先頭):
     [0] 0xA4  [1] 残量 %  [2] 電圧 mV 下位  [3] 電圧 mV 上位
@@ -40,14 +38,6 @@ public static class KcBatteryCheck
     const ushort RAW_USAGE_PAGE = 0xFF60;
     const ushort RAW_USAGE = 0x61;
     const byte KC_GET_BATTERY = 0xA4;
-
-    // Cable PIDs of the boards built with this firmware (only these get a 0xA4 request).
-    static readonly Dictionary<ushort, string> CablePids = new Dictionary<ushort, string> {
-        { 0x0A40, "K4 Max ANSI RGB" }, { 0x0A43, "K4 Max ANSI White" },
-        { 0x0A41, "K4 Max ISO RGB" },  { 0x0A44, "K4 Max ISO White" },
-        { 0x0A42, "K4 Max JIS RGB" },  { 0x0A45, "K4 Max JIS White" },
-        { 0x0800, "Q0 Max" },
-    };
 
     static readonly Dictionary<int, string> ModelNames = new Dictionary<int, string> {
         { 1, "K10 HE" }, { 2, "Q1 HE" }, { 3, "K4 Max" }, { 4, "Q0 Max" },
@@ -87,7 +77,7 @@ public static class KcBatteryCheck
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr sec, uint disposition, uint flags, IntPtr template);
 
-    const uint GENERIC_READ = 0x80000000, GENERIC_WRITE = 0x40000000;
+    const uint GENERIC_READ = 0x80000000;
     const uint FILE_SHARE_READ = 1, FILE_SHARE_WRITE = 2, OPEN_EXISTING = 3;
     const int DIGCF_PRESENT = 0x2, DIGCF_DEVICEINTERFACE = 0x10;
 
@@ -95,8 +85,7 @@ public static class KcBatteryCheck
     static int reportCount = 0;
 
     class RawDevice {
-        public string Path; public ushort Pid; public int InLen; public int OutLen;
-        public string Label; public bool IsLink; public bool CanPull; public FileStream Stream; public FileStream Writer;
+        public string Path; public int InLen; public string Label; public FileStream Stream;
     }
 
     static List<string> HidPaths() {
@@ -131,7 +120,7 @@ public static class KcBatteryCheck
                 if (h.IsInvalid) continue;
                 HIDD_ATTRIBUTES a = new HIDD_ATTRIBUTES();
                 a.Size = Marshal.SizeOf(typeof(HIDD_ATTRIBUTES));
-                if (!HidD_GetAttributes(h, ref a) || a.VendorID != VID) continue;
+                if (!HidD_GetAttributes(h, ref a) || a.VendorID != VID || a.ProductID != LINK_PID) continue;
                 IntPtr pp;
                 if (!HidD_GetPreparsedData(h, out pp)) continue;
                 HIDP_CAPS caps;
@@ -139,14 +128,9 @@ public static class KcBatteryCheck
                 HidD_FreePreparsedData(pp);
                 if (caps.UsagePage != RAW_USAGE_PAGE || caps.Usage != RAW_USAGE) continue;
                 RawDevice dev = new RawDevice();
-                dev.Path = path; dev.Pid = a.ProductID;
-                dev.InLen = caps.InputReportByteLength; dev.OutLen = caps.OutputReportByteLength;
-                dev.IsLink = (a.ProductID == LINK_PID);
-                string name;
-                dev.CanPull = !dev.IsLink && CablePids.TryGetValue(a.ProductID, out name);
-                if (dev.IsLink) dev.Label = "Keychron Link (2.4GHz 受信機)";
-                else if (dev.CanPull) dev.Label = CablePids[a.ProductID] + " (ケーブル)";
-                else dev.Label = string.Format("Keychron PID 0x{0:X4}", a.ProductID);
+                dev.Path = path;
+                dev.InLen = caps.InputReportByteLength;
+                dev.Label = "Keychron Link (2.4GHz 受信機)";
                 list.Add(dev);
             }
         }
@@ -196,12 +180,12 @@ public static class KcBatteryCheck
     public static int Run(int seconds) {
         List<RawDevice> devices = FindDevices();
         if (devices.Count == 0) {
-            Console.WriteLine("Keychron の raw HID (0xFF60) が見つかりません。受信機を挿しているか確かめてください。");
+            Console.WriteLine("Keychron Link (受信機) の raw HID (0xFF60) が見つかりません。受信機を挿しているか確かめてください。");
             return 1;
         }
         List<RawDevice> opened = new List<RawDevice>();
         foreach (RawDevice dev in devices) {
-            // Separate handles for reading (blocking, on its own thread) and writing.
+            // Read-only handle; reading blocks on its own thread.
             SafeFileHandle h = CreateFile(dev.Path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                           IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
             if (h.IsInvalid) {
@@ -209,11 +193,6 @@ public static class KcBatteryCheck
                 continue;
             }
             dev.Stream = new FileStream(h, FileAccess.Read, 1, false);
-            if (dev.CanPull) {
-                SafeFileHandle w = CreateFile(dev.Path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                              IntPtr.Zero, OPEN_EXISTING, 0, IntPtr.Zero);
-                if (!w.IsInvalid) dev.Writer = new FileStream(w, FileAccess.Write, 1, false);
-            }
             opened.Add(dev);
             Console.WriteLine("聞いています: " + dev.Label);
             Thread t = new Thread(Reader);
@@ -225,19 +204,7 @@ public static class KcBatteryCheck
         Console.WriteLine();
 
         DateTime end = DateTime.Now.AddSeconds(seconds);
-        DateTime nextPull = DateTime.Now;
         while (DateTime.Now < end) {
-            if (DateTime.Now >= nextPull) {
-                nextPull = DateTime.Now.AddSeconds(5);
-                foreach (RawDevice dev in opened) {
-                    if (dev.Writer == null || dev.OutLen < 2) continue;
-                    byte[] req = new byte[dev.OutLen];
-                    req[0] = 0;               // report id
-                    req[1] = KC_GET_BATTERY;  // command
-                    try { dev.Writer.Write(req, 0, req.Length); dev.Writer.Flush(); }
-                    catch (Exception e) { Log(dev.Label + ": 送れませんでした (" + e.Message + ")"); }
-                }
-            }
             Thread.Sleep(200);
         }
 

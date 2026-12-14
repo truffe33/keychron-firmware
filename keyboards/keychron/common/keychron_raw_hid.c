@@ -106,13 +106,6 @@ void send_analog_matrix(uint8_t *data, uint8_t length) {
 #    endif
 
 void get_firmware_version(uint8_t *data) {
-#ifdef KC_FIRMWARE_VERSION_STRING
-    /* Custom build label reported to Keychron Launcher instead of "vX.Y.Z <build date>".
-     * data points at report byte 1, so the string (with NUL) must fit in RAW_EPSIZE - 1. */
-    _Static_assert(sizeof(KC_FIRMWARE_VERSION_STRING) <= RAW_EPSIZE - 1, "KC_FIRMWARE_VERSION_STRING too long");
-    memcpy(data, KC_FIRMWARE_VERSION_STRING, sizeof(KC_FIRMWARE_VERSION_STRING));
-    return;
-#endif
     uint8_t i = 0;
     data[i++] = 'v';
     if ((DEVICE_VER & 0xF000) != 0) itoa((DEVICE_VER >> 12), (char *)&data[i++], 16);

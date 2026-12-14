@@ -7,7 +7,7 @@ Keychron 純正のファームウェア（このリポジトリの `2025q3` ブ�
 ## 何が変わるか
 
 - **2.4GHz でつながっている間**、キーボードの側から **約2秒ごと** に、電池の報告（コマンド `0xA4`）を受信機（Keychron Link）へ送ります。受信機は PC からキーボードへの要求を中継しないため、キーボードから送る形にしています。
-- **ケーブルでつないでいる間** は、PC から `0xA4` を送ると同じ報告を返します（このときも電圧を測り直すので、残量は古くなりません）。
+- **ケーブルでつないでいる間** は、PC から `0xA4` を送ると同じ形の報告を返します。電池の測り方は純正のまま変えていないため、ケーブルのときは電圧を測り直しません。残量・電圧は最後に（2.4GHz・Bluetooth でつながっていたときに）測った値です。充電の状態はそのときの値です。
 - Bluetooth では送りません（Windows が Bluetooth の電池情報として読めるため）。
 - `0xA2`（対応機能）の返事に「電池報告に対応」の印（`FEATURE_BATTERY`、byte 2 の bit 2）が付きます。
 
@@ -125,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File .\kc_battery_check.ps1
 ```
 
 - 待つ時間を変えるとき：`-Seconds 60` を後ろに付ける。
-- 受信機には何も送りません（受け取るだけ）。ケーブルでつないだ K4 Max・Q0 Max には5秒ごとに `0xA4` を送り、返事を表示します。
+- 受信機（Keychron Link）の raw HID を読み取り専用で開き、届いた報告を表示するだけです。受信機にもキーボードにも何も送りません。ケーブルでつないだキーボードは見ません。
 - キーボードが眠っている（しばらく触っていない）ときは届きません。キーを1つ押してから試してください。
 - 1つの受信機に2台をつないでいる場合は、「機種 id」で K4 Max（3）か Q0 Max（4）かを見分けられます。
 
@@ -148,11 +148,11 @@ Launcher で公式の更新が「最新です」などと出て書き込めな�
 | ファイル | 中身 |
 |---|---|
 | `keyboards/keychron/common/keychron_raw_hid.c` / `.h` | `0xA4` の返事、2.4GHz で送る `kc_battery_push()`、`FEATURE_BATTERY` の印 |
-| `keyboards/keychron/common/wireless/battery.c` / `.h` | 充電の状態を返す `battery_get_charging_state()`、ケーブルのときも電圧を測る |
+| `keyboards/keychron/common/wireless/battery.c` / `.h` | 充電の状態を返す `battery_get_charging_state()`（電池の測り方は純正のまま） |
 | `keyboards/keychron/k4_max/k4_max.c`・`q0_max/q0_max.c` | 2.4GHz でつながっている間、2秒ごとに送る |
 | `keyboards/keychron/k4_max/config.h`・`q0_max/config.h` | 機種 id（K4 Max = 3、Q0 Max = 4） |
 
-共通の部分（`common/`）は有志の実装と同じ中身です。ほかの機種の動きは変わりません（`0xA4` に返事をするようになるだけで、自分から送るのは K4 Max と Q0 Max だけです）。
+共通の部分（`common/`）は、有志の実装から「ケーブルのときも電圧を測る」変更を除いたものです（報告の形は同じ）。ほかの機種の動きは変わりません（`0xA4` に返事をするようになるだけで、自分から送るのは K4 Max と Q0 Max だけです）。
 
 ## ライセンス
 
