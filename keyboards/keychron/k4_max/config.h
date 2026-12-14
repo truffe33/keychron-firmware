@@ -72,3 +72,6 @@
 /* Factory test keys */
 #define FN_KEY_1 MO(1)
 #define FN_KEY_2 MO(3)
+
+/* Battery report model id (data[6] of KC_GET_BATTERY 0xA4): 3 = K4 Max */
+#define KC_BATTERY_MODEL_ID 3
